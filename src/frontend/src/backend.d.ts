@@ -27,12 +27,15 @@ export enum UserRole {
 export interface backendInterface {
     assignCallerUserRole(user: Principal, role: UserRole): Promise<void>;
     deleteResponse(id: bigint): Promise<void>;
+    deleteResponseWithPassword(id: bigint, username: string, password: string): Promise<void>;
     getCallerUserProfile(): Promise<UserProfile | null>;
     getCallerUserRole(): Promise<UserRole>;
     getResponseCount(): Promise<bigint>;
     getResponses(): Promise<Array<SurveyResponse>>;
+    getResponsesWithPassword(username: string, password: string): Promise<Array<SurveyResponse>>;
     getUserProfile(user: Principal): Promise<UserProfile | null>;
     isCallerAdmin(): Promise<boolean>;
     saveCallerUserProfile(profile: UserProfile): Promise<void>;
     submitSurvey(name: string | null, ageGroup: string, selectedFeatures: Array<string>, usageFrequency: string, suggestions: string): Promise<bigint>;
+    verifyAdminCredentials(username: string, password: string): Promise<boolean>;
 }

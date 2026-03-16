@@ -30,6 +30,14 @@ actor {
 
   let userProfiles = Map.empty<Principal, UserProfile>();
 
+  // Admin credentials (simple username/password)
+  stable var adminUsername : Text = "admin";
+  stable var adminPassword : Text = "lifehub2024";
+
+  public query func verifyAdminCredentials(username : Text, password : Text) : async Bool {
+    username == adminUsername and password == adminPassword;
+  };
+
   // User profile management functions
   public query ({ caller }) func getCallerUserProfile() : async ?UserProfile {
     if (not (AccessControl.hasPermission(accessControlState, caller, #user))) {
@@ -53,7 +61,7 @@ actor {
   };
 
   // Survey functions - public (no auth required)
-  public shared ({ caller }) func submitSurvey(name : ?Text, ageGroup : Text, selectedFeatures : [Text], usageFrequency : Text, suggestions : Text) : async Nat {
+  public shared func submitSurvey(name : ?Text, ageGroup : Text, selectedFeatures : [Text], usageFrequency : Text, suggestions : Text) : async Nat {
     let id = nextId;
     let response : SurveyResponse = {
       id;
@@ -69,11 +77,29 @@ actor {
     id;
   };
 
-  public query ({ caller }) func getResponseCount() : async Nat {
+  public query func getResponseCount() : async Nat {
     surveyResponses.size();
   };
 
-  // Admin-only functions
+  // Admin functions with password authentication
+  public query func getResponsesWithPassword(username : Text, password : Text) : async [SurveyResponse] {
+    if (username != adminUsername or password != adminPassword) {
+      Runtime.trap("Unauthorized: Invalid credentials");
+    };
+    surveyResponses.values().toArray();
+  };
+
+  public func deleteResponseWithPassword(id : Nat, username : Text, password : Text) : async () {
+    if (username != adminUsername or password != adminPassword) {
+      Runtime.trap("Unauthorized: Invalid credentials");
+    };
+    if (not surveyResponses.containsKey(id)) {
+      Runtime.trap("Survey response with id " # id.toText() # " does not exist");
+    };
+    surveyResponses.remove(id);
+  };
+
+  // Legacy admin-only functions (kept for compatibility)
   public query ({ caller }) func getResponses() : async [SurveyResponse] {
     if (not (AccessControl.hasPermission(accessControlState, caller, #admin))) {
       Runtime.trap("Unauthorized: Only admins can access all responses");

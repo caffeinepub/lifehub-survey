@@ -49,8 +49,22 @@ export function useSubmitSurvey() {
       usageFrequency: string;
       suggestions: string;
     }) => {
-      if (!actor) throw new Error("Actor not available");
-      return actor.submitSurvey(
+      // Retry up to 10 times with 500ms delay if actor is not yet available
+      let currentActor = actor;
+      if (!currentActor) {
+        for (let i = 0; i < 10; i++) {
+          await new Promise((resolve) => setTimeout(resolve, 500));
+          // Re-read actor from closure — it may have been set by the time we retry
+          currentActor = actor;
+          if (currentActor) break;
+        }
+      }
+      if (!currentActor) {
+        throw new Error(
+          "The app is still connecting to the network. Please wait a moment and try again.",
+        );
+      }
+      return currentActor.submitSurvey(
         data.name,
         data.ageGroup,
         data.selectedFeatures,

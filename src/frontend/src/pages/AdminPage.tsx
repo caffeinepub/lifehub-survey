@@ -1,27 +1,29 @@
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
-import { useQueryClient } from "@tanstack/react-query";
+import { useActor } from "@/hooks/useActor";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ClipboardList,
+  Eye,
+  EyeOff,
   Loader2,
+  Lock,
   LogOut,
   Shield,
   Trash2,
+  User,
   Users,
 } from "lucide-react";
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { toast } from "sonner";
 import type { SurveyResponse } from "../backend.d";
-import { useInternetIdentity } from "../hooks/useInternetIdentity";
-import {
-  useDeleteResponse,
-  useGetResponses,
-  useIsCallerAdmin,
-} from "../hooks/useQueries";
+
+const ADMIN_USERNAME = "admin";
+const ADMIN_PASSWORD = "lifehub2024";
 
 const FEATURE_LABELS: Record<string, string> = {
   health: "Health & Medicines",
@@ -45,20 +47,30 @@ function formatDate(nanos: bigint): string {
 function ResponseCard({
   response,
   index,
-}: { response: SurveyResponse; index: number }) {
-  const { mutate: deleteResponse, isPending } = useDeleteResponse();
+  onDelete,
+}: {
+  response: SurveyResponse;
+  index: number;
+  onDelete: (id: bigint) => Promise<void>;
+}) {
+  const [isPending, setIsPending] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     if (!confirmDelete) {
       setConfirmDelete(true);
       setTimeout(() => setConfirmDelete(false), 3000);
       return;
     }
-    deleteResponse(response.id, {
-      onSuccess: () => toast.success("Response deleted"),
-      onError: () => toast.error("Failed to delete response"),
-    });
+    setIsPending(true);
+    try {
+      await onDelete(response.id);
+      toast.success("Response deleted");
+    } catch {
+      toast.error("Failed to delete response");
+    } finally {
+      setIsPending(false);
+    }
   };
 
   return (
@@ -90,6 +102,7 @@ function ResponseCard({
           size="sm"
           onClick={handleDelete}
           disabled={isPending}
+          data-ocid={`admin.delete_button.${index}`}
           className={`shrink-0 transition-colors ${
             confirmDelete
               ? "text-destructive hover:text-destructive hover:bg-destructive/10"
@@ -153,39 +166,97 @@ function ResponseCard({
 }
 
 export default function AdminPage() {
-  const { login, clear, loginStatus, identity } = useInternetIdentity();
-  const queryClient = useQueryClient();
-  const isAuthenticated = !!identity;
+  const { actor, isFetching } = useActor();
 
-  const { data: isAdmin, isLoading: adminLoading } = useIsCallerAdmin();
-  const { data: responses, isLoading: responsesLoading } = useGetResponses();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [loginError, setLoginError] = useState("");
+  const [isLoggingIn, setIsLoggingIn] = useState(false);
 
-  const handleLogout = async () => {
-    await clear();
-    queryClient.clear();
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [responses, setResponses] = useState<SurveyResponse[]>([]);
+  const [responsesLoading, setResponsesLoading] = useState(false);
+
+  const loadResponses = useCallback(async () => {
+    if (!actor) return;
+    setResponsesLoading(true);
+    try {
+      const data = await (actor as any).getResponsesWithPassword(
+        ADMIN_USERNAME,
+        ADMIN_PASSWORD,
+      );
+      setResponses(data);
+    } catch {
+      toast.error("Failed to load responses");
+    } finally {
+      setResponsesLoading(false);
+    }
+  }, [actor]);
+
+  useEffect(() => {
+    if (isLoggedIn && actor) {
+      loadResponses();
+    }
+  }, [isLoggedIn, actor, loadResponses]);
+
+  const handleLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsLoggingIn(true);
+    setLoginError("");
+    await new Promise((r) => setTimeout(r, 300));
+    if (username.trim() === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
+      setIsLoggedIn(true);
+    } else {
+      setLoginError("Invalid username or password");
+    }
+    setIsLoggingIn(false);
   };
 
-  const sorted = responses
-    ? [...responses].sort((a, b) => (a.submittedAt > b.submittedAt ? -1 : 1))
-    : [];
+  const handleLogout = () => {
+    setIsLoggedIn(false);
+    setResponses([]);
+    setUsername("");
+    setPassword("");
+    setLoginError("");
+  };
+
+  const handleDelete = async (id: bigint) => {
+    if (!actor) throw new Error("Not connected");
+    await (actor as any).deleteResponseWithPassword(
+      id,
+      ADMIN_USERNAME,
+      ADMIN_PASSWORD,
+    );
+    setResponses((prev) => prev.filter((r) => r.id !== id));
+  };
+
+  const sorted = [...responses].sort((a, b) =>
+    a.submittedAt > b.submittedAt ? -1 : 1,
+  );
 
   return (
     <div className="min-h-screen mesh-bg">
       {/* Header */}
       <header className="bg-white/90 backdrop-blur-md border-b border-border sticky top-0 z-50">
         <div className="container max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link to="/" className="flex items-center gap-2">
+          <Link
+            to="/"
+            data-ocid="admin.link"
+            className="flex items-center gap-2"
+          >
             <div className="w-8 h-8 rounded-lg bg-primary flex items-center justify-center">
               <span className="text-white font-serif text-sm font-bold">L</span>
             </div>
             <span className="font-serif text-xl text-foreground">LifeHub</span>
           </Link>
           <div className="flex items-center gap-3">
-            {isAuthenticated && (
+            {isLoggedIn && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={handleLogout}
+                data-ocid="admin.secondary_button"
                 className="text-muted-foreground"
               >
                 <LogOut className="w-4 h-4 mr-1.5" />
@@ -197,90 +268,133 @@ export default function AdminPage() {
       </header>
 
       <main className="container max-w-6xl mx-auto px-6 py-12">
-        {/* Loading actor */}
-        {adminLoading && (
-          <div
-            className="flex items-center justify-center py-24"
-            data-ocid="admin.loading_state"
-          >
-            <Loader2
-              className="w-8 h-8 animate-spin"
-              style={{ color: "oklch(0.48 0.12 196)" }}
-            />
-          </div>
-        )}
-
-        {/* Not authenticated */}
-        {!adminLoading && !isAuthenticated && (
+        {/* Login form -- always shown when not logged in */}
+        {!isLoggedIn && (
           <motion.div
             initial={{ opacity: 0, y: 24 }}
             animate={{ opacity: 1, y: 0 }}
-            className="max-w-md mx-auto text-center py-24"
+            className="max-w-md mx-auto py-16"
           >
-            <div
-              className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center mb-6"
-              style={{ backgroundColor: "oklch(0.93 0.04 196)" }}
-            >
-              <Shield
-                className="w-8 h-8"
-                style={{ color: "oklch(0.48 0.12 196)" }}
-              />
-            </div>
-            <h1 className="font-serif text-3xl text-foreground mb-3">
-              Admin Access
-            </h1>
-            <p className="text-muted-foreground mb-8">
-              Sign in with Internet Identity to view survey responses.
-            </p>
-            <Button
-              data-ocid="admin.login_button"
-              onClick={() => login()}
-              disabled={loginStatus === "logging-in"}
-              className="w-full h-12 rounded-full font-semibold shadow-teal"
-              style={{
-                backgroundColor: "oklch(0.48 0.12 196)",
-                color: "white",
-              }}
-            >
-              {loginStatus === "logging-in" ? (
-                <>
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Signing in…
-                </>
-              ) : (
-                "Sign in with Internet Identity"
-              )}
-            </Button>
-          </motion.div>
-        )}
+            <div className="bg-white rounded-3xl border border-border p-10 shadow-sm">
+              <div className="text-center mb-8">
+                <div
+                  className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center mb-5"
+                  style={{ backgroundColor: "oklch(0.93 0.04 196)" }}
+                >
+                  <Shield
+                    className="w-8 h-8"
+                    style={{ color: "oklch(0.48 0.12 196)" }}
+                  />
+                </div>
+                <h1 className="font-serif text-3xl text-foreground mb-2">
+                  Admin Access
+                </h1>
+                <p className="text-muted-foreground text-sm">
+                  Enter your credentials to view survey responses.
+                </p>
+              </div>
 
-        {/* Authenticated but not admin */}
-        {!adminLoading && isAuthenticated && isAdmin === false && (
-          <motion.div
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            className="max-w-md mx-auto text-center py-24"
-            data-ocid="admin.error_state"
-          >
-            <div
-              className="w-16 h-16 mx-auto rounded-2xl flex items-center justify-center mb-6"
-              style={{ backgroundColor: "oklch(0.93 0.05 35)" }}
-            >
-              <AlertTriangle
-                className="w-8 h-8"
-                style={{ color: "oklch(0.55 0.15 35)" }}
-              />
+              <form onSubmit={handleLogin} className="space-y-4">
+                <div className="space-y-1.5">
+                  <label
+                    className="text-sm font-medium text-foreground"
+                    htmlFor="username"
+                  >
+                    Username
+                  </label>
+                  <div className="relative">
+                    <User className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <Input
+                      id="username"
+                      data-ocid="admin.input"
+                      type="text"
+                      placeholder="Enter username"
+                      value={username}
+                      onChange={(e) => setUsername(e.target.value)}
+                      className="pl-10 h-11 rounded-xl"
+                      required
+                      autoComplete="username"
+                    />
+                  </div>
+                </div>
+
+                <div className="space-y-1.5">
+                  <label
+                    className="text-sm font-medium text-foreground"
+                    htmlFor="password"
+                  >
+                    Password
+                  </label>
+                  <div className="relative">
+                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                    <Input
+                      id="password"
+                      data-ocid="admin.textarea"
+                      type={showPassword ? "text" : "password"}
+                      placeholder="Enter password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="pl-10 pr-10 h-11 rounded-xl"
+                      required
+                      autoComplete="current-password"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((v) => !v)}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                      tabIndex={-1}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="w-4 h-4" />
+                      ) : (
+                        <Eye className="w-4 h-4" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+
+                {loginError && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    data-ocid="admin.error_state"
+                    className="flex items-center gap-2 text-sm rounded-xl px-4 py-3"
+                    style={{
+                      backgroundColor: "oklch(0.95 0.03 25)",
+                      color: "oklch(0.45 0.15 25)",
+                    }}
+                  >
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                    {loginError}
+                  </motion.div>
+                )}
+
+                <Button
+                  type="submit"
+                  data-ocid="admin.submit_button"
+                  disabled={isLoggingIn || !username || !password}
+                  className="w-full h-12 rounded-full font-semibold mt-2"
+                  style={{
+                    backgroundColor: "oklch(0.48 0.12 196)",
+                    color: "white",
+                  }}
+                >
+                  {isLoggingIn ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Signing
+                      in…
+                    </>
+                  ) : (
+                    "Sign In"
+                  )}
+                </Button>
+              </form>
             </div>
-            <h1 className="font-serif text-3xl text-foreground mb-3">
-              Access Denied
-            </h1>
-            <p className="text-muted-foreground">
-              You don't have admin access to this survey.
-            </p>
           </motion.div>
         )}
 
         {/* Admin dashboard */}
-        {!adminLoading && isAuthenticated && isAdmin && (
+        {isLoggedIn && (
           <div>
             <div className="flex items-center justify-between mb-8">
               <div>
@@ -313,8 +427,8 @@ export default function AdminPage() {
             </div>
 
             {/* Loading skeletons */}
-            {responsesLoading && (
-              <div className="space-y-4">
+            {(responsesLoading || (isFetching && !actor)) && (
+              <div className="space-y-4" data-ocid="admin.loading_state">
                 {[1, 2, 3].map((i) => (
                   <Skeleton key={i} className="h-40 w-full rounded-2xl" />
                 ))}
@@ -322,7 +436,7 @@ export default function AdminPage() {
             )}
 
             {/* Empty state */}
-            {!responsesLoading && sorted.length === 0 && (
+            {!responsesLoading && !isFetching && sorted.length === 0 && (
               <div
                 data-ocid="admin.empty_state"
                 className="text-center py-20 bg-white rounded-2xl border border-border"
@@ -349,6 +463,7 @@ export default function AdminPage() {
                     key={response.id.toString()}
                     response={response}
                     index={index + 1}
+                    onDelete={handleDelete}
                   />
                 ))}
               </div>

@@ -14,6 +14,7 @@ import { Heart, Loader2, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
 import { toast } from "sonner";
+import { useActor } from "../hooks/useActor";
 import { useSubmitSurvey } from "../hooks/useQueries";
 
 const FEATURE_OPTIONS = [
@@ -41,7 +42,10 @@ export default function SurveySection() {
   const [suggestions, setSuggestions] = useState("");
   const [submitted, setSubmitted] = useState(false);
 
+  const { actor, isFetching: isActorLoading } = useActor();
   const { mutate: submitSurvey, isPending } = useSubmitSurvey();
+
+  const isBackendReady = !!actor && !isActorLoading;
 
   const toggleFeature = (id: string) => {
     setSelectedFeatures((prev) =>
@@ -74,7 +78,12 @@ export default function SurveySection() {
       },
       {
         onSuccess: () => setSubmitted(true),
-        onError: () => toast.error("Failed to submit. Please try again."),
+        onError: (err) =>
+          toast.error(
+            err instanceof Error
+              ? err.message
+              : "Failed to submit. Please try again.",
+          ),
       },
     );
   };
@@ -249,7 +258,7 @@ export default function SurveySection() {
                   >
                     <SelectTrigger
                       id="survey-frequency"
-                      data-ocid="survey.frequency_select"
+                      data-ocid="survey.select"
                       className="rounded-xl border-border h-11"
                     >
                       <SelectValue placeholder="Select frequency" />
@@ -285,10 +294,20 @@ export default function SurveySection() {
                   />
                 </div>
 
+                {!isBackendReady && (
+                  <p
+                    data-ocid="survey.loading_state"
+                    className="text-sm text-center text-muted-foreground flex items-center justify-center gap-2"
+                  >
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Connecting to network…
+                  </p>
+                )}
+
                 <Button
                   type="submit"
                   data-ocid="survey.submit_button"
-                  disabled={isPending}
+                  disabled={isPending || !isBackendReady}
                   className="w-full h-12 rounded-full text-base font-semibold shadow-teal hover:opacity-90 transition-opacity"
                   style={{
                     backgroundColor: "oklch(0.48 0.12 196)",
@@ -299,6 +318,11 @@ export default function SurveySection() {
                     <>
                       <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                       Submitting…
+                    </>
+                  ) : !isBackendReady ? (
+                    <>
+                      <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                      Loading…
                     </>
                   ) : (
                     "Submit My Response →"
