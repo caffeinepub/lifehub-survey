@@ -12,6 +12,7 @@ import {
   Loader2,
   Lock,
   LogOut,
+  RefreshCw,
   Shield,
   Trash2,
   User,
@@ -177,18 +178,24 @@ export default function AdminPage() {
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [responses, setResponses] = useState<SurveyResponse[]>([]);
   const [responsesLoading, setResponsesLoading] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   const loadResponses = useCallback(async () => {
     if (!actor) return;
     setResponsesLoading(true);
+    setLoadError("");
     try {
-      const data = await (actor as any).getResponsesWithPassword(
+      const data = await actor.getResponsesWithPassword(
         ADMIN_USERNAME,
         ADMIN_PASSWORD,
       );
       setResponses(data);
-    } catch {
-      toast.error("Failed to load responses");
+    } catch (err) {
+      setLoadError(
+        err instanceof Error
+          ? err.message
+          : "Failed to load responses. Please try again.",
+      );
     } finally {
       setResponsesLoading(false);
     }
@@ -219,15 +226,12 @@ export default function AdminPage() {
     setUsername("");
     setPassword("");
     setLoginError("");
+    setLoadError("");
   };
 
   const handleDelete = async (id: bigint) => {
     if (!actor) throw new Error("Not connected");
-    await (actor as any).deleteResponseWithPassword(
-      id,
-      ADMIN_USERNAME,
-      ADMIN_PASSWORD,
-    );
+    await actor.deleteResponseWithPassword(id, ADMIN_USERNAME, ADMIN_PASSWORD);
     setResponses((prev) => prev.filter((r) => r.id !== id));
   };
 
@@ -252,16 +256,33 @@ export default function AdminPage() {
           </Link>
           <div className="flex items-center gap-3">
             {isLoggedIn && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleLogout}
-                data-ocid="admin.secondary_button"
-                className="text-muted-foreground"
-              >
-                <LogOut className="w-4 h-4 mr-1.5" />
-                Log out
-              </Button>
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={loadResponses}
+                  disabled={responsesLoading || isFetching}
+                  data-ocid="admin.secondary_button"
+                  className="text-muted-foreground gap-1.5"
+                >
+                  {responsesLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  Refresh
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleLogout}
+                  data-ocid="admin.secondary_button"
+                  className="text-muted-foreground"
+                >
+                  <LogOut className="w-4 h-4 mr-1.5" />
+                  Log out
+                </Button>
+              </>
             )}
           </div>
         </div>
@@ -426,6 +447,52 @@ export default function AdminPage() {
               </div>
             </div>
 
+            {/* Load error */}
+            {loadError && (
+              <motion.div
+                initial={{ opacity: 0, y: -4 }}
+                animate={{ opacity: 1, y: 0 }}
+                data-ocid="admin.error_state"
+                className="flex items-center justify-between gap-4 rounded-2xl border px-5 py-4 mb-6"
+                style={{
+                  backgroundColor: "oklch(0.97 0.02 25)",
+                  borderColor: "oklch(0.88 0.07 25)",
+                }}
+              >
+                <div className="flex items-center gap-3">
+                  <AlertTriangle
+                    className="w-5 h-5 shrink-0"
+                    style={{ color: "oklch(0.55 0.18 25)" }}
+                  />
+                  <p
+                    className="text-sm font-medium"
+                    style={{ color: "oklch(0.42 0.15 25)" }}
+                  >
+                    {loadError}
+                  </p>
+                </div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={loadResponses}
+                  data-ocid="admin.primary_button"
+                  disabled={responsesLoading}
+                  className="shrink-0 gap-1.5"
+                  style={{
+                    borderColor: "oklch(0.82 0.08 25)",
+                    color: "oklch(0.45 0.15 25)",
+                  }}
+                >
+                  {responsesLoading ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  Retry
+                </Button>
+              </motion.div>
+            )}
+
             {/* Loading skeletons */}
             {(responsesLoading || (isFetching && !actor)) && (
               <div className="space-y-4" data-ocid="admin.loading_state">
@@ -436,24 +503,27 @@ export default function AdminPage() {
             )}
 
             {/* Empty state */}
-            {!responsesLoading && !isFetching && sorted.length === 0 && (
-              <div
-                data-ocid="admin.empty_state"
-                className="text-center py-20 bg-white rounded-2xl border border-border"
-              >
-                <ClipboardList
-                  className="w-12 h-12 mx-auto mb-4"
-                  style={{ color: "oklch(0.75 0.04 196)" }}
-                />
-                <h3 className="font-serif text-xl text-foreground mb-2">
-                  No responses yet
-                </h3>
-                <p className="text-muted-foreground text-sm">
-                  Survey responses will appear here once people start
-                  submitting.
-                </p>
-              </div>
-            )}
+            {!responsesLoading &&
+              !isFetching &&
+              !loadError &&
+              sorted.length === 0 && (
+                <div
+                  data-ocid="admin.empty_state"
+                  className="text-center py-20 bg-white rounded-2xl border border-border"
+                >
+                  <ClipboardList
+                    className="w-12 h-12 mx-auto mb-4"
+                    style={{ color: "oklch(0.75 0.04 196)" }}
+                  />
+                  <h3 className="font-serif text-xl text-foreground mb-2">
+                    No responses yet
+                  </h3>
+                  <p className="text-muted-foreground text-sm">
+                    Survey responses will appear here once people start
+                    submitting.
+                  </p>
+                </div>
+              )}
 
             {/* Responses */}
             {!responsesLoading && sorted.length > 0 && (

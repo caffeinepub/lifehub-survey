@@ -10,10 +10,9 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Heart, Loader2, Sparkles } from "lucide-react";
+import { AlertTriangle, Heart, Loader2, Sparkles } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useState } from "react";
-import { toast } from "sonner";
 import { useActor } from "../hooks/useActor";
 import { useSubmitSurvey } from "../hooks/useQueries";
 
@@ -41,6 +40,7 @@ export default function SurveySection() {
   const [usageFrequency, setUsageFrequency] = useState("");
   const [suggestions, setSuggestions] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  const [inlineError, setInlineError] = useState("");
 
   const { actor, isFetching: isActorLoading } = useActor();
   const { mutate: submitSurvey, isPending } = useSubmitSurvey();
@@ -55,16 +55,18 @@ export default function SurveySection() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    setInlineError("");
+
     if (!ageGroup) {
-      toast.error("Please select your age group.");
+      setInlineError("Please select your age group.");
       return;
     }
     if (!usageFrequency) {
-      toast.error("Please select how often you'd use LifeHub.");
+      setInlineError("Please select how often you'd use LifeHub.");
       return;
     }
     if (selectedFeatures.length === 0) {
-      toast.error("Please select at least one feature.");
+      setInlineError("Please select at least one feature.");
       return;
     }
 
@@ -77,9 +79,12 @@ export default function SurveySection() {
         suggestions,
       },
       {
-        onSuccess: () => setSubmitted(true),
+        onSuccess: () => {
+          setInlineError("");
+          setSubmitted(true);
+        },
         onError: (err) =>
-          toast.error(
+          setInlineError(
             err instanceof Error
               ? err.message
               : "Failed to submit. Please try again.",
@@ -302,6 +307,24 @@ export default function SurveySection() {
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
                     Connecting to network…
                   </p>
+                )}
+
+                {/* Inline error */}
+                {inlineError && (
+                  <motion.div
+                    initial={{ opacity: 0, y: -4 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    data-ocid="survey.error_state"
+                    className="flex items-start gap-3 rounded-xl border px-4 py-3 text-sm"
+                    style={{
+                      backgroundColor: "oklch(0.97 0.02 25)",
+                      borderColor: "oklch(0.85 0.08 25)",
+                      color: "oklch(0.45 0.15 25)",
+                    }}
+                  >
+                    <AlertTriangle className="w-4 h-4 mt-0.5 shrink-0" />
+                    <span>{inlineError}</span>
+                  </motion.div>
                 )}
 
                 <Button

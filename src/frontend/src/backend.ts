@@ -110,14 +110,17 @@ export interface backendInterface {
     _initializeAccessControlWithSecret(userSecret: string): Promise<void>;
     assignCallerUserRole(user: Principal, role: UserRole): Promise<void>;
     deleteResponse(id: bigint): Promise<void>;
+    deleteResponseWithPassword(id: bigint, username: string, password: string): Promise<void>;
     getCallerUserProfile(): Promise<UserProfile | null>;
     getCallerUserRole(): Promise<UserRole>;
     getResponseCount(): Promise<bigint>;
     getResponses(): Promise<Array<SurveyResponse>>;
+    getResponsesWithPassword(username: string, password: string): Promise<Array<SurveyResponse>>;
     getUserProfile(user: Principal): Promise<UserProfile | null>;
     isCallerAdmin(): Promise<boolean>;
     saveCallerUserProfile(profile: UserProfile): Promise<void>;
     submitSurvey(name: string | null, ageGroup: string, selectedFeatures: Array<string>, usageFrequency: string, suggestions: string): Promise<bigint>;
+    verifyAdminCredentials(username: string, password: string): Promise<boolean>;
 }
 import type { SurveyResponse as _SurveyResponse, UserProfile as _UserProfile, UserRole as _UserRole } from "./declarations/backend.did.d.ts";
 export class Backend implements backendInterface {
@@ -161,6 +164,20 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.deleteResponse(arg0);
+            return result;
+        }
+    }
+    async deleteResponseWithPassword(arg0: bigint, arg1: string, arg2: string): Promise<void> {
+        if (this.processError) {
+            try {
+                const result = await (this.actor as any).deleteResponseWithPassword(arg0, arg1, arg2);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await (this.actor as any).deleteResponseWithPassword(arg0, arg1, arg2);
             return result;
         }
     }
@@ -220,6 +237,20 @@ export class Backend implements backendInterface {
             return from_candid_vec_n6(this._uploadFile, this._downloadFile, result);
         }
     }
+    async getResponsesWithPassword(arg0: string, arg1: string): Promise<Array<SurveyResponse>> {
+        if (this.processError) {
+            try {
+                const result = await (this.actor as any).getResponsesWithPassword(arg0, arg1);
+                return from_candid_vec_n6(this._uploadFile, this._downloadFile, result);
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await (this.actor as any).getResponsesWithPassword(arg0, arg1);
+            return from_candid_vec_n6(this._uploadFile, this._downloadFile, result);
+        }
+    }
     async getUserProfile(arg0: Principal): Promise<UserProfile | null> {
         if (this.processError) {
             try {
@@ -273,6 +304,20 @@ export class Backend implements backendInterface {
             }
         } else {
             const result = await this.actor.submitSurvey(to_candid_opt_n10(this._uploadFile, this._downloadFile, arg0), arg1, arg2, arg3, arg4);
+            return result;
+        }
+    }
+    async verifyAdminCredentials(arg0: string, arg1: string): Promise<boolean> {
+        if (this.processError) {
+            try {
+                const result = await (this.actor as any).verifyAdminCredentials(arg0, arg1);
+                return result;
+            } catch (e) {
+                this.processError(e);
+                throw new Error("unreachable");
+            }
+        } else {
+            const result = await (this.actor as any).verifyAdminCredentials(arg0, arg1);
             return result;
         }
     }
